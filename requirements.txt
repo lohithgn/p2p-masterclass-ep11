@@ -1,0 +1,3 @@
+pyyaml>=6.0
+jsonschema>=4.21
+# live mode adds the Azure packages: requirements-live.txt

@@ -1,0 +1,5 @@
+-r requirements.txt
+openai>=1.68
+azure-identity>=1.19
+azure-ai-evaluation>=1.11
+azure-ai-projects>=2.0,<3

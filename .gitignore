@@ -1,0 +1,9 @@
+out/
+__pycache__/
+.venv/
+.azure/
+infra/main.json
+setup/setup.env
+setup/.azure-outputs.env
+setup/.deploy-outputs.json
+setup/.deploy-params.json

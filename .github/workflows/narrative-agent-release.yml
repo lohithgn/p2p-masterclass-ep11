@@ -1,0 +1,190 @@
+# Release pipeline for the narrative agent -- Episode 11 "Shipping a Change Without Breaking Evidence".
+#
+# Every gate, human and automated, in sequence:
+#   Gate 1  Pull request review by CODEOWNERS ............ HUMAN      (branch ruleset - see docs/repo-settings.md)
+#   Gate 2  Build and unit tests ......................... AUTOMATED  job: build
+#   Gate 3  Evidence contract on the golden set .......... AUTOMATED  job: evidence-contract
+#   Gate 4  Foundry evaluation + regression vs prod ...... AUTOMATED  job: evaluation
+#   Gate 5  Deploy to staging + smoke check .............. AUTOMATED  job: deploy-staging
+#   Gate 6  Recorded approval (MLRO delegate + Platform) . HUMAN      environment: production (required reviewers)
+#   Gate 7  Promote to production + release record ...... AUTOMATED  job: promote-production
+#
+# No stored secrets: every Azure call uses GitHub OIDC -> a workload identity per environment.
+
+name: narrative-agent-release
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "agent/**"
+      - "gates/**"
+      - "data/**"
+      - "deploy/**"
+      - ".github/workflows/narrative-agent-release.yml"
+  push:
+    branches: [main]
+    paths:
+      - "agent/**"
+      - "gates/**"
+      - "data/**"
+      - "deploy/**"
+      - ".github/workflows/narrative-agent-release.yml"
+
+permissions:
+  contents: read
+  id-token: write   # OIDC token for azure/login
+  actions: read     # read the approval history for the release record
+
+concurrency:
+  group: narrative-agent-release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  DEMO_MODE: ${{ vars.DEMO_MODE || 'live' }}   # Gates 3-5; set repository variable DEMO_MODE=offline to rehearse without Azure
+  PYTHON_VERSION: "3.11"
+
+jobs:
+  build:
+    name: "Gate 2 - Build and unit tests"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "${{ env.PYTHON_VERSION }}", cache: pip }
+      - run: pip install -r requirements.txt
+      - run: python -m unittest discover -s tests -v
+
+  evidence-contract:
+    name: "Gate 3 - Evidence contract"
+    needs: build
+    runs-on: ubuntu-latest
+    environment: dev
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "${{ env.PYTHON_VERSION }}", cache: pip }
+      - run: pip install -r ${{ env.DEMO_MODE == 'live' && 'requirements-live.txt' || 'requirements.txt' }}
+      - name: Azure login (OIDC - dev identity)
+        if: env.DEMO_MODE == 'live'
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Generate narratives for the golden set (structured outputs)
+        env:
+          AZURE_OPENAI_ENDPOINT: ${{ vars.AZURE_OPENAI_ENDPOINT }}
+          NARRATIVE_MODEL_DEPLOYMENT: ${{ vars.NARRATIVE_MODEL_DEPLOYMENT }}
+        run: python agent/narrative_agent.py --mode "$DEMO_MODE"
+      - name: Enforce the evidence contract
+        run: python gates/evidence_contract.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: gate-3-evidence-contract, path: out/ }
+
+  evaluation:
+    name: "Gate 4 - Foundry evaluation"
+    needs: evidence-contract
+    runs-on: ubuntu-latest
+    environment: dev
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "${{ env.PYTHON_VERSION }}", cache: pip }
+      - run: pip install -r ${{ env.DEMO_MODE == 'live' && 'requirements-live.txt' || 'requirements.txt' }}
+      - uses: actions/download-artifact@v4
+        with: { name: gate-3-evidence-contract, path: out/ }
+      - name: Azure login (OIDC - dev identity)
+        if: env.DEMO_MODE == 'live'
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Score on the golden set and compare with production
+        env:
+          AZURE_OPENAI_ENDPOINT: ${{ vars.AZURE_OPENAI_ENDPOINT }}
+          AZURE_AI_PROJECT_ENDPOINT: ${{ vars.AZURE_AI_PROJECT_ENDPOINT }}
+          EVAL_MODEL_DEPLOYMENT: ${{ vars.EVAL_MODEL_DEPLOYMENT }}
+          EVAL_MODEL_IS_REASONING: ${{ vars.EVAL_MODEL_IS_REASONING }}
+        run: python gates/eval_gate.py --mode "$DEMO_MODE"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: gate-4-evaluation, path: out/ }
+
+  deploy-staging:
+    name: "Gate 5 - Deploy to staging + smoke check"
+    needs: evaluation
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: staging
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "${{ env.PYTHON_VERSION }}", cache: pip }
+      - run: pip install -r ${{ env.DEMO_MODE == 'live' && 'requirements-live.txt' || 'requirements.txt' }}
+      - name: Azure login (OIDC - staging identity)
+        if: env.DEMO_MODE == 'live'
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Create agent version in the staging Foundry project
+        env:
+          AZURE_AI_PROJECT_ENDPOINT: ${{ vars.AZURE_AI_PROJECT_ENDPOINT }}
+          NARRATIVE_MODEL_DEPLOYMENT: ${{ vars.NARRATIVE_MODEL_DEPLOYMENT }}
+        run: python deploy/deploy_agent.py --environment staging --mode "$DEMO_MODE"
+      - name: Smoke check - evidence contract on 3 cases in staging
+        env:
+          AZURE_OPENAI_ENDPOINT: ${{ vars.AZURE_OPENAI_ENDPOINT }}
+          NARRATIVE_MODEL_DEPLOYMENT: ${{ vars.NARRATIVE_MODEL_DEPLOYMENT }}
+        run: |
+          head -n 3 data/golden_cases.jsonl > out/smoke_cases.jsonl
+          python agent/narrative_agent.py --mode "$DEMO_MODE" --cases out/smoke_cases.jsonl --out out/smoke_narratives.jsonl
+          python gates/evidence_contract.py --cases out/smoke_cases.jsonl --narratives out/smoke_narratives.jsonl --report out/smoke_report.json
+
+  promote-production:
+    name: "Gates 6-7 - Recorded approval, promote, release record"
+    needs: [evaluation, deploy-staging]
+    runs-on: ubuntu-latest
+    # The job waits here until the required reviewers on the 'production' environment approve.
+    # Reviewers see the Gate 3/4 summaries and artifacts; their approval and comment are recorded by GitHub.
+    environment: production
+    env:
+      # Production can be live while Gates 3-5 stay offline (hybrid recording setup: PRODUCTION_MODE=live, DEMO_MODE=offline).
+      PRODUCTION_MODE: ${{ vars.PRODUCTION_MODE || vars.DEMO_MODE || 'live' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "${{ env.PYTHON_VERSION }}", cache: pip }
+      - run: pip install -r ${{ env.PRODUCTION_MODE == 'live' && 'requirements-live.txt' || 'requirements.txt' }}
+      - uses: actions/download-artifact@v4
+        with: { name: gate-4-evaluation, path: out/ }
+      - name: Azure login (OIDC - production identity, usable only from this environment)
+        if: env.PRODUCTION_MODE == 'live'
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Fetch the recorded approval
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: gh api "repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/approvals" > out/approvals.json
+      - name: Promote - create agent version in the production Foundry project (stamped with the approval)
+        env:
+          AZURE_AI_PROJECT_ENDPOINT: ${{ vars.AZURE_AI_PROJECT_ENDPOINT }}
+          NARRATIVE_MODEL_DEPLOYMENT: ${{ vars.NARRATIVE_MODEL_DEPLOYMENT }}
+        run: python deploy/deploy_agent.py --environment production --mode "$PRODUCTION_MODE"
+      - name: Write the release record
+        env: { AZURE_CLIENT_ID: "${{ vars.AZURE_CLIENT_ID }}" }
+        run: python gates/release_record.py
+      - name: Retain the release record (immutable storage)
+        if: env.PRODUCTION_MODE == 'live' && vars.RELEASE_RECORD_ACCOUNT != ''
+        run: |
+          az storage blob upload --auth-mode login \
+            --account-name "${{ vars.RELEASE_RECORD_ACCOUNT }}" --container-name release-records \
+            --name "narrative-agent/${{ github.sha }}.json" --file out/release_record.json --overwrite false
+      - uses: actions/upload-artifact@v4
+        with: { name: release-record, path: out/, retention-days: 90 }

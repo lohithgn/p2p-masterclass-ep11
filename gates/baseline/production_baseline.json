@@ -1,0 +1,18 @@
+{
+  "stamp": {
+    "agent": "fincrime-narrative-agent",
+    "prompt_version": "1.4.0",
+    "prompt_sha256": "b072da604cd659890cc4e6f09d301403771c176a44e184fd152764e0203a24ca",
+    "schema_sha256": "020dbdd049c0916a4d0b46b06b3fbf748eadb1c48bcda57c9c1300158b06e405",
+    "model_deployment": "offline-stand-in",
+    "mode": "offline"
+  },
+  "metrics": {
+    "cases": 12,
+    "groundedness_mean": 5.0,
+    "groundedness_pass_rate": 1.0,
+    "citation_coverage_mean": 1.0,
+    "recommendation_match_rate": 1.0
+  },
+  "mode": "offline"
+}

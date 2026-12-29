@@ -1,0 +1,80 @@
+{
+  "title": "case_narrative",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "case_id",
+    "recommendation",
+    "sections",
+    "evidence_gaps",
+    "analyst_action_required"
+  ],
+  "properties": {
+    "case_id": {
+      "type": "string"
+    },
+    "recommendation": {
+      "type": "string",
+      "enum": [
+        "escalate_for_sar_review",
+        "recommend_close_as_false_positive",
+        "request_more_information"
+      ]
+    },
+    "sections": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "heading",
+          "statements"
+        ],
+        "properties": {
+          "heading": {
+            "type": "string",
+            "enum": [
+              "Alert summary",
+              "Customer profile",
+              "Transaction analysis",
+              "Screening results",
+              "Typology indicators",
+              "Recommendation rationale"
+            ]
+          },
+          "statements": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "text",
+                "citations"
+              ],
+              "properties": {
+                "text": {
+                  "type": "string"
+                },
+                "citations": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "evidence_gaps": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "analyst_action_required": {
+      "type": "boolean"
+    }
+  }
+}

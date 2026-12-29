@@ -1,0 +1,8 @@
+# Gate 1 -- who must review a change before it can merge (enforced by the ruleset on main).
+/agent/prompt.md               @lohithgn @lohithgn
+/agent/narrative_schema.json   @lohithgn @lohithgn
+/agent/agent.yaml              @lohithgn
+/data/golden_cases.jsonl       @lohithgn @lohithgn
+/gates/thresholds.yaml         @lohithgn
+/gates/                        @lohithgn
+/.github/                      @lohithgn

@@ -1,0 +1,15 @@
+# Narrative agent definition -- the unit that the pipeline versions and promotes.
+# Any change to this folder triggers the release pipeline (.github/workflows/narrative-agent-release.yml).
+name: fincrime-narrative-agent
+description: >
+  Drafts the case note / SAR narrative in the bank's template, with a citation to
+  evidence on every statement. Recommends only -- never closes a case or files a report.
+prompt_file: prompt.md
+schema_file: narrative_schema.json
+prompt_version: 1.4.0
+model_deployment: ${NARRATIVE_MODEL_DEPLOYMENT}   # in-region deployment chosen in Episode 5
+temperature: 0.1
+owners:
+  business: Head of Financial Crime Operations
+  accountable_approver: MLRO (or named delegate)
+  technical: Platform Engineering

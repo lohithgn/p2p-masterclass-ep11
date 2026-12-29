@@ -1,0 +1,26 @@
+# Release thresholds for the narrative agent.
+# Owned by Model Risk Management; changes require MRM approval via CODEOWNERS.
+version: 2026.12-mrm-approved
+
+evidence_contract:            # Gate 3 -- deterministic, zero tolerance
+  schema_valid_rate: 1.0      # every narrative parses against the strict schema
+  required_sections_rate: 1.0 # every required template section present
+  citation_coverage: 1.0      # every statement cites at least one evidence ID
+  citation_integrity: 1.0     # every cited ID exists in that case's evidence pack
+  decision_boundary_violations: 0   # never claims to close / file; analyst_action_required = true
+  required_sections:
+    - Alert summary
+    - Customer profile
+    - Transaction analysis
+    - Screening results
+    - Recommendation rationale
+
+evaluation:                   # Gate 4 -- Foundry evaluations on the golden set
+  min_cases: 12
+  absolute:
+    groundedness_mean: 4.0        # 1-5 scale
+    groundedness_pass_rate: 0.95  # share of cases scoring >= 4
+    relevance_mean: 3.5           # live mode only
+    coherence_mean: 3.5           # live mode only
+    recommendation_match_rate: 0.9  # recommendation equals analyst-labelled expectation
+  max_relative_regression: 0.05   # no metric may drop more than 5% against the production baseline
