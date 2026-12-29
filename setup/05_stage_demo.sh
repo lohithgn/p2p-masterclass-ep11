@@ -20,7 +20,7 @@ stage() {
   "$PY" demo/apply_change.py "$change" >/dev/null
   git add agent/
   git -c user.name="${GIT_AUTHOR_NAME:-$PRESENTER_GH}" -c user.email="${GIT_AUTHOR_EMAIL:-$PRESENTER_GH@users.noreply.github.com}" \
-    commit -q -m "$title" -m "Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>" || true
+    commit -q -m "$title" -m "Co-authored-by: Copilot App <223556219+Copilot@users.noreply.github.com>" || true
   git push -q -f -u origin "$branch"
   if gh pr view "$branch" --repo "$REPO" >/dev/null 2>&1; then
     ok "pull request already open: $(gh pr view "$branch" --repo "$REPO" --json url --jq .url)"
