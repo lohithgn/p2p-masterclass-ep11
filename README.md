@@ -18,8 +18,10 @@ approval is recorded but not independent. The automated checks and production ap
 `DEMO_MODE=offline`), so changes A, B and C give the same numbers as the slides. Only the approved production
 job (Gates 6-7, `PRODUCTION_MODE=live`) reaches Azure: it creates a real, immutable agent version in the production
 Foundry project, stamped with the approval evidence (approver, comment, run link) as metadata. The release record is
-kept as the run artifact `release-record`; this tenant's Azure Policy disables public network access on storage, so the
-immutable blob upload is not wired here (production pattern: WORM storage over a private endpoint from a private runner).
+kept as the run artifact `release-record` and written to the immutable (version-level WORM) container `release-records`
+in `stp2pep11prod`. If a tenant policy forces storage public network access off, `02_github.sh --live` skips the blob
+upload and the run artifact plus the agent version metadata remain the record (production pattern there: a private
+runner writing over a private endpoint).
 
 ```
 PR ─► Build/tests ─► Evidence contract ─► Foundry evaluation ─► Staging ─► Recorded approval ─► Production + release record
@@ -89,7 +91,7 @@ exception), and then the Foundry agent version with the approval in its metadata
 | 6:00 | PR for change C (Typology indicators) merged -> run on `main` | "A real improvement: every typology cited to tagged evidence." |
 | 7:00 | Gates 3-5 green; run paused at `production` -- 'Review deployments' | "Automation has done the re-checking. What is left is a decision, and that belongs to a named human." |
 | 8:00 | Approve as `lohithgn` with a comment (single-account demo exception); then Foundry portal > `proj-p2pep11-prod` > Agents: new `fincrime-narrative-agent` version, metadata `approved_by` / `approval_comment` / `release_run` | "GitHub records this approval and its comment, and the same approval is stamped on the immutable agent version; because this is a demo, I am both the presenter and approver. Only now does the pipeline touch production." |
-| 9:00 | Actions run > Artifacts > `release-record` (`release_record.json`) | "Commit, prompt hash, model, evaluation run, approver, production agent version -- one record per release. In production it goes to WORM storage; this is what Episode 14's evidence bundle points to." |
+| 9:00 | Storage `stp2pep11prod` > `release-records` > `narrative-agent/<commit>.json` (immutable), or Actions run > Artifacts > `release-record` | "Commit, prompt hash, model, evaluation run, approver, production agent version -- one record per release, in immutable storage. This is what Episode 14's evidence bundle points to." |
 | 9:30 | Try to push to `main` directly / run prod job from a branch -- blocked | "And there is no side door." |
 
 Cost: only the production job calls Azure, and creating an agent version does not call the model, so the cost is
