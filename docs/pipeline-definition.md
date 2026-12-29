@@ -4,7 +4,7 @@
 **Gate question:** Can a change to the narrative agent reach production without a human re-checking every case by hand afterward?
 **Answer is YES when:** every change passes the seven gates below, in order, and each gate leaves evidence behind.
 
-**In this recording (hybrid mode):** Gates 3-5 run in deterministic offline mode in GitHub Actions (offline stand-in model, word-overlap groundedness proxy; `DEMO_MODE=offline`). Gate 7 runs live (`PRODUCTION_MODE=live`): it deploys a real, immutable Foundry agent version to the production project and stores the release record in immutable blob storage. The record's `production_deployment` block shows what runs in production; its `change` stamp describes the evaluated offline run.
+**In this recording (hybrid mode):** Gates 3-5 run in deterministic offline mode in GitHub Actions (offline stand-in model, word-overlap groundedness proxy; `DEMO_MODE=offline`). Gate 7 runs live (`PRODUCTION_MODE=live`): it deploys a real, immutable Foundry agent version to the production project, with the approval evidence (`approved_by`, `approval_comment`, `release_run`, prompt/schema hashes, `git_sha`) stamped as version metadata. The release record is kept as the run artifact `release-record` (90 days); the immutable blob upload is skipped because the tenant's Azure Policy disables public network access on storage. The target design writes the record to WORM storage over a private endpoint from a private runner. The record's `production_deployment` block shows what runs in production; its `change` stamp describes the evaluated offline run.
 
 | # | Gate | Type | Enforced by | Pass condition | Evidence produced | Owner |
 |---|---|---|---|---|---|---|
@@ -20,7 +20,7 @@
 - `main` accepts changes only through a pull request with the required checks (Gates 2-4) passing.
 - The production Azure identity trusts **only** the GitHub `production` environment (OIDC federated credential subjects `repo:<owner>/<repo>:environment:production` and, for repos created after 15 July 2026, the immutable `repo:<owner>@<owner-id>/<repo>@<repo-id>:environment:production`); no secret exists to copy.
 - The `production` environment requires a reviewer and accepts deployments from `main` only. Self-review is allowed only for this single-account demo.
-- Agent versions in Foundry are created, never edited in place; the release record ties the running version to its commit, prompt hash, evaluation run and approver.
+- Agent versions in Foundry are created, never edited in place; each production version carries the approver, comment and run link in its metadata, and the release record ties the running version to its commit, prompt hash, evaluation run and approver.
 - Thresholds, the golden set and the schema are code. CODEOWNERS labels ownership in this demo; independent review is disabled.
 
 ## Recording caveat

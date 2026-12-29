@@ -16,8 +16,10 @@ approval is recorded but not independent. The automated checks and production ap
 
 **Hybrid setup:** Gates 3, 4 and 5 run offline and deterministic in GitHub Actions (repository variable
 `DEMO_MODE=offline`), so changes A, B and C give the same numbers as the slides. Only the approved production
-job (Gates 6-7, `PRODUCTION_MODE=live`) reaches Azure: it creates a real agent version in the production
-Foundry project and stores the release record in immutable blob storage.
+job (Gates 6-7, `PRODUCTION_MODE=live`) reaches Azure: it creates a real, immutable agent version in the production
+Foundry project, stamped with the approval evidence (approver, comment, run link) as metadata. The release record is
+kept as the run artifact `release-record`; this tenant's Azure Policy disables public network access on storage, so the
+immutable blob upload is not wired here (production pattern: WORM storage over a private endpoint from a private runner).
 
 ```
 PR ─► Build/tests ─► Evidence contract ─► Foundry evaluation ─► Staging ─► Recorded approval ─► Production + release record
@@ -75,7 +77,7 @@ so you narrate finished runs instead of waiting on runners. Keep one live run (c
 
 Flow: narrate changes A, B and C locally in VS Code (deterministic), then switch to GitHub to show the same gates as
 real PR checks, the waiting production approval (approve as `lohithgn` on camera and say this is a single-account demo
-exception), and then the Foundry agent version and release record in Azure.
+exception), and then the Foundry agent version with the approval in its metadata, and the release record artifact on the run.
 
 | Min | Show | Say (one line) |
 |---|---|---|
@@ -86,12 +88,12 @@ exception), and then the Foundry agent version and release record in Azure.
 | 4:30 | Gate 4 summary: groundedness 4.43, -11.4% vs production (offline proxy; live judge not used) -- red | "It cites a real transaction for a claim that transaction does not support. The evaluation gate catches what the contract cannot." |
 | 6:00 | PR for change C (Typology indicators) merged -> run on `main` | "A real improvement: every typology cited to tagged evidence." |
 | 7:00 | Gates 3-5 green; run paused at `production` -- 'Review deployments' | "Automation has done the re-checking. What is left is a decision, and that belongs to a named human." |
-| 8:00 | Approve as `lohithgn` with a comment (single-account demo exception); then Foundry portal > `proj-p2pep11-prod` > Agents: new `fincrime-narrative-agent` version | "GitHub records this approval and its comment; because this is a demo, I am both the presenter and approver. Only now does the pipeline touch production." |
-| 9:00 | `release_record.json` artifact and the same record in the `release-records` container of `stp2pep11prod` | "Commit, prompt hash, model, evaluation run, approver, production agent version -- one immutable record per release. This is what Episode 14's evidence bundle points to." |
+| 8:00 | Approve as `lohithgn` with a comment (single-account demo exception); then Foundry portal > `proj-p2pep11-prod` > Agents: new `fincrime-narrative-agent` version, metadata `approved_by` / `approval_comment` / `release_run` | "GitHub records this approval and its comment, and the same approval is stamped on the immutable agent version; because this is a demo, I am both the presenter and approver. Only now does the pipeline touch production." |
+| 9:00 | Actions run > Artifacts > `release-record` (`release_record.json`) | "Commit, prompt hash, model, evaluation run, approver, production agent version -- one record per release. In production it goes to WORM storage; this is what Episode 14's evidence bundle points to." |
 | 9:30 | Try to push to `main` directly / run prod job from a branch -- blocked | "And there is no side door." |
 
 Cost: only the production job calls Azure, and creating an agent version does not call the model, so the cost is
-essentially nil. Run `setup/99_teardown.sh` after recording (release records are locked for 1 day).
+essentially nil. Run `setup/99_teardown.sh` after recording.
 
 Recording hygiene (from the series best-practices guide): 1920x1080 at 125% scale, VS Code in Light+ theme,
 Microsoft Edge for GitHub and Foundry, notifications off, refer to UI elements by name rather than pointing with the mouse.
