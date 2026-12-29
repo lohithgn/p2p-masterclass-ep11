@@ -36,9 +36,9 @@ gh_ready() {
   gh auth status >/dev/null 2>&1 || die "Run 'gh auth login' first (as $PRESENTER_GH)."
   local me; me="$(gh api user --jq .login)"
   [[ "$me" == "$PRESENTER_GH" ]] || die "gh is signed in as '$me', not PRESENTER_GH='$PRESENTER_GH'. Run 'gh auth switch --user $PRESENTER_GH'."
-  # git pushes use the same verified gh account, not whatever the OS credential manager has cached.
-  export GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=credential.helper GIT_CONFIG_VALUE_0= \
-         GIT_CONFIG_KEY_1=credential.helper GIT_CONFIG_VALUE_1='!gh auth git-credential'
+  # git pushes use the same verified gh account, not whatever another credential helper has cached.
+  # Appended to GIT_CONFIG_PARAMETERS (read last), so it also overrides URL-specific helpers.
+  export GIT_CONFIG_PARAMETERS="${GIT_CONFIG_PARAMETERS:+$GIT_CONFIG_PARAMETERS }'credential.helper=' 'credential.https://github.com.helper=' 'credential.helper=!gh auth git-credential'"
 }
 
 az_ready() {
